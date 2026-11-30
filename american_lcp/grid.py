@@ -19,10 +19,9 @@ class Market:
     K : float
         Strike price; all prices are reported in the same units as K.
     r : float
-        Risk-free rate (per year, continuously compounded).
+        Nonnegative risk-free rate (per year, continuously compounded).
     q : float
-        Continuous dividend yield (per year).  ``q = 0`` is the problem-pack
-        case; the general form is retained for completeness.
+        Nonnegative continuous dividend yield (per year); q may exceed r.
     sigma : float
         Constant volatility (per sqrt(year)).
     T : float
@@ -37,36 +36,44 @@ class Market:
     T: float = 1.0
 
 
-def bernoulli(z):
-    """Stable evaluation of B(z) = z / (e^z - 1), B(0) = 1.
+    def __post_init__(self):
+        values = (self.S0, self.K, self.r, self.q, self.sigma, self.T)
+        if not all(np.isfinite(value) for value in values):
+            raise ValueError("market parameters must be finite")
+        if min(self.S0, self.K, self.sigma, self.T) <= 0.0:
+            raise ValueError("S0, K, sigma and T must be positive")
+        if self.r < 0.0 or self.q < 0.0:
+            raise ValueError("r and q must be nonnegative")
 
-    Positive arguments use ``z / expm1(z)``; negative arguments use the
-    identity B(-z) = B(z) + z.  The result is positive for every real z.
-    Accepts scalars or NumPy arrays and preserves the input shape.
+
+def bernoulli(z):
+    """Evaluate B(z) = z / (exp(z) - 1), with B(0) = 1.
+
+    ``expm1`` resolves small arguments.  For |z| > 50 the decaying
+    exponential avoids overflow; B(-z) = B(z) + z supplies negative inputs.
+    Finite scalar and array inputs are accepted, preserving array shape.
     """
     z = np.asarray(z, dtype=float)
-    scalar = z.ndim == 0
-    z = np.atleast_1d(z)
-
-    out = np.empty_like(z)
-    pos = z > 0
-    neg = z < 0
-    zero = z == 0
-
-    zp = z[pos]
-    out[pos] = zp / np.expm1(zp)
-
-    zn = -z[neg]  # zn > 0
-    out[neg] = zn / np.expm1(zn) + zn
-
-    out[zero] = 1.0
-    return out[0] if scalar else out
+    if not np.all(np.isfinite(z)):
+        raise ValueError("Bernoulli arguments must be finite")
+    magnitude = np.abs(z)
+    out = np.ones_like(z)
+    moderate = (magnitude > 0.0) & (magnitude <= 50.0)
+    out[moderate] = magnitude[moderate] / np.expm1(magnitude[moderate])
+    large = magnitude > 50.0
+    with np.errstate(under="ignore"):
+        decay = np.exp(-magnitude[large])
+    out[large] = magnitude[large] * decay / (1.0 - decay)
+    out = np.where(z < 0.0, out + magnitude, out)
+    return float(out) if z.ndim == 0 else out
 
 
 def make_grid(Smax, N):
-    """Return the uniform grid S_i = i*h for i = 0..N and the step h."""
-    if N <= 0:
-        raise ValueError("N must be a positive integer")
+    """Return S_i = i*h, i = 0..N, for finite Smax > 0 and integer N >= 2."""
+    if not np.isfinite(Smax) or Smax <= 0.0:
+        raise ValueError("Smax must be finite and positive")
+    if isinstance(N, (bool, np.bool_)) or not isinstance(N, (int, np.integer)) or N < 2:
+        raise ValueError("N must be an integer >= 2")
     h = Smax / N
     S = np.linspace(0.0, Smax, N + 1)
     return S, h

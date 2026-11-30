@@ -32,10 +32,7 @@ def extract_free_boundary(S, V, g, slack_tol=1e-10):
         return S[0], S[0], S[0]
 
     j = int(contact[-1])
-    if j >= n - 1:
-        return S[-1], S[-1], S[-1]
-
-    w = np.sqrt(np.maximum(V - g, 0.0))
+    w = np.sqrt(np.maximum(slack, 0.0))
     h = S[1] - S[0]
 
     if j + 2 < n and w[j + 2] - w[j + 1] > 0.0:

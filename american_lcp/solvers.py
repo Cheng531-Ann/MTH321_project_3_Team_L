@@ -1,93 +1,72 @@
-"""Linear-complementarity solvers for min(M V - F, V - g) = 0.
-
-Two independent solvers are provided:
-
-* ``policy_iteration`` -- an active-set method that solves the reduced
-  tridiagonal system exactly at each policy.
-* ``psor`` -- projected successive over-relaxation, a fixed-point sweep used
-  as an independent benchmark of the discrete LCP solution.
-
-The complementarity residual reported by both is
-``|| min(M V - F, V - g) ||_inf``.
-"""
-
-from __future__ import annotations
+"""Solvers for min(M V - F, V - g) = 0, with checked convergence."""
 
 import numpy as np
 import scipy.sparse.linalg as spla
 
 
-def _residual(M, V, F, g):
-    return np.minimum(M @ V - F, V - g)
+def complementarity_residual(M, V, F, g):
+    """Infinity norm of the componentwise minimum of PDE and obstacle slack."""
+    return float(np.linalg.norm(np.minimum(M @ V - F, V - g), np.inf))
 
 
 def policy_iteration(M, F, g, x0, tol=1e-10, maxit=200):
-    """Policy iteration for min(M V - F, V - g) = 0.
+    """Choose exercise/PDE rows, solve the continuation system, and repeat.
 
-    Nodes are partitioned into an active set (V_i = g_i) and a continuation
-    set.  Fixing the active set reduces the system to a tridiagonal solve.
-    Active rows whose residual is negative are released; rows whose
-    unconstrained value falls below the obstacle are re-activated.
-
-    Returns ``(V, iterations, residual)``.
+    Exercise rows enforce V=g. Continuation rows enforce M V=F. The smaller
+    residual selects the equation at each node. Return (V, solves, residual);
+    raise RuntimeError if the full complementarity residual does not converge.
     """
-    n = len(g)
-    V = np.maximum(x0, g)
-    active = np.where(V <= g + 1e-14)[0]
+    if tol <= 0 or maxit < 1:
+        raise ValueError("tol and maxit must be positive")
+    g = np.asarray(g, dtype=float)
+    V = np.maximum(np.asarray(x0, dtype=float), g)
+    for iteration in range(maxit + 1):
+        pde_slack = M @ V - F
+        obstacle_slack = V - g
+        residual = float(np.linalg.norm(np.minimum(pde_slack, obstacle_slack), np.inf))
+        if np.isfinite(residual) and residual <= tol:
+            return V, iteration, residual
+        if iteration == maxit:
+            break
 
-    for it in range(1, maxit + 1):
-        inactive = np.setdiff1d(np.arange(n), active)
-
+        # Continuation wins ties, so zero-payoff tail nodes are solved together.
+        exercise = np.flatnonzero(obstacle_slack < pde_slack)
+        continuation = np.flatnonzero(obstacle_slack >= pde_slack)
         V = g.copy()
-        if inactive.size:
-            B = M[inactive][:, inactive].tocsc()
-            c = F[inactive] - (M[inactive][:, active] @ g[active])
-            V[inactive] = spla.spsolve(B, c)
-        V = np.maximum(V, g)
+        if continuation.size:
+            reduced = M[continuation][:, continuation].tocsc()
+            rhs = F[continuation] - M[continuation][:, exercise] @ g[exercise]
+            V[continuation] = spla.spsolve(reduced, rhs)
 
-        r = _residual(M, V, F, g)
-        active = np.where(V <= g + 1e-14)[0]
-        release = active[r[active] < -tol]
-        res_norm = np.linalg.norm(r, np.inf)
-
-        if release.size == 0:
-            return V, it, res_norm
-        active = np.setdiff1d(active, release)
-
-    return V, maxit, np.linalg.norm(_residual(M, V, F, g), np.inf)
+    raise RuntimeError(f"policy iteration failed after {maxit} solves: residual={residual:.3e}")
 
 
 def psor(M, F, g, x0, omega=1.2, tol=1e-10, max_sweeps=20000,
          check_every=100):
-    """Projected SOR for min(M V - F, V - g) = 0.
+    """Projected SOR with left-to-right Gauss-Seidel ordering.
 
-    ``M`` must be tridiagonal.  A full sweep visits the nodes left to right,
-    using the newest neighbour values (Gauss--Seidel ordering), applies the
-    relaxation ``omega``, and projects onto ``V >= g``.  The complementarity
-    residual is evaluated every ``check_every`` sweeps.
-
-    Returns ``(V, sweeps, residual)``.
+    M must be tridiagonal with positive diagonal. Return (V, sweeps, residual)
+    only when the full residual meets tol; otherwise raise RuntimeError.
     """
-    n = len(g)
-    d = M.diagonal(0).astype(float)
-    low = M.diagonal(-1).astype(float)   # low[j] = M[j+1, j]
-    up = M.diagonal(1).astype(float)     # up[j] = M[j, j+1]
-
-    V = np.maximum(x0, g).astype(float)
-
+    if not 0.0 < omega < 2.0:
+        raise ValueError("omega must lie strictly between 0 and 2")
+    if tol <= 0 or max_sweeps < 1 or check_every < 1:
+        raise ValueError("tol, max_sweeps and check_every must be positive")
+    diagonal = M.diagonal().astype(float)
+    lower, upper = M.diagonal(-1), M.diagonal(1)
+    if np.any(diagonal <= 0):
+        raise ValueError("PSOR requires a positive diagonal")
+    V = np.maximum(np.asarray(x0, dtype=float), g).copy()
     for sweep in range(1, max_sweeps + 1):
-        for i in range(n):
-            row = d[i] * V[i]
-            if i > 0:
-                row += low[i - 1] * V[i - 1]
-            if i < n - 1:
-                row += up[i] * V[i + 1]
-            V[i] = max(g[i], V[i] - omega * (row - F[i]) / d[i])
-
-        if sweep % check_every == 0:
-            res = np.linalg.norm(_residual(M, V, F, g), np.inf)
-            if res <= tol:
-                return V, sweep, res
-
-    res = np.linalg.norm(_residual(M, V, F, g), np.inf)
-    return V, max_sweeps, res
+        for i in range(len(V)):
+            row = diagonal[i] * V[i]
+            if i:
+                row += lower[i - 1] * V[i - 1]
+            if i + 1 < len(V):
+                row += upper[i] * V[i + 1]
+            V[i] = max(g[i], V[i] + omega * (F[i] - row) / diagonal[i])
+        if sweep % check_every == 0 or sweep == max_sweeps:
+            residual = complementarity_residual(M, V, F, g)
+            if np.isfinite(residual) and residual <= tol:
+                return V, sweep, residual
+    raise RuntimeError(f"PSOR failed after {max_sweeps} sweeps: residual={residual:.3e}")

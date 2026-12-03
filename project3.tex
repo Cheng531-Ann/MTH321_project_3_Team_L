@@ -1062,7 +1062,51 @@ the repository.
 \subsection*{ICS 1 --- Yijian Huang (Student ID: 2685589)}
 \begin{formbox}
 \small
-\vspace{5cm}
+\textbf{Role:} Code Refactoring, Numerical Verification, Experiment
+Corrections and Reproducibility.
+
+\textbf{1. Specific contributions to this project:}
+\begin{itemize}[leftmargin=1.4em, itemsep=1pt]
+\item Refactored the pricing code by separating time stepping and pricing
+from spatial-operator assembly into \texttt{american\_lcp/pricing.py}, with a
+shared time-marching routine for the American LCP, European, and penalty
+solves. Preserved the existing BE, CN, TR-BDF2, policy-iteration, and PSOR
+methods while improving input validation and solver-failure reporting.
+\item Corrected the CRR Richardson combination to $2V(2n)-V(n)$, kept the
+spatial grid spacing fixed when varying $S_{\max}$, and matched the CN
+start-up in the penalty and complementarity comparisons so that the
+experiments isolate the intended source of error.
+\item Added the 25-test numerical suite in \texttt{tests/test\_numerics.py},
+covering mathematical identities, operator signs and boundary rows, solver
+behaviour, and independent pricing references. Extended the CSV diagnostics,
+price/gamma figures, JSON metadata, Markdown summaries, and reproduction
+instructions. These changes are recorded in commit \texttt{9a308ba}.
+\end{itemize}
+
+\textbf{2. Hardest conceptual obstacle encountered and how it was addressed:}
+The main difficulty was making numerical comparisons measure the intended
+error rather than a mixture of effects. Increasing $S_{\max}$ at fixed node
+count also coarsens the mesh, while different CN start-up settings introduce
+a time-discretisation difference into a penalty/LCP comparison. I addressed
+these issues by fixing the grid spacing in the domain sweep and sharing the
+time-marching routine and start-up settings between the pricing methods.
+
+\textbf{3. One AI-generated output used, and what was changed:}
+An AI-generated draft of this contribution statement was used to summarise
+my recorded changes. The draft was checked against commit \texttt{9a308ba}
+and revised to identify the specific benchmark and experiment corrections,
+and to distinguish refactoring and verification from the original derivation
+of the numerical methods.
+
+\textbf{4. One point still not fully understood:}
+A point requiring further study is when Richardson-extrapolated CRR prices
+actually converge at second order. The combination $2V(2n)-V(n)$ cancels a
+leading $1/n$ error term, but strike alignment can make the tree error
+oscillatory; the corrected formula alone therefore does not establish a
+second-order convergence rate.
+
+\textbf{Signature:} \raisebox{-0.25em}{\includegraphics[height=0.75cm]{signature/signature_yijian.jpg}} \quad
+\textbf{Date:} 3 December 2026
 \end{formbox}
 
 \newpage

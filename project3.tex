@@ -61,8 +61,8 @@
 \title{\textbf{Project 3: A Finite-Maturity American Put as a Parabolic Linear Complementarity Problem}}
 \author{
     \small Team L\\
-    \small Yuhan Cheng \quad Student ID: 2685836\\
     \small Yijian Huang \quad Student ID: 2685589\\
+    \small Yuhan Cheng \quad Student ID: 2685836\\
     \small Department of Applied Mathematics
 }
 \date{\today}
@@ -72,30 +72,33 @@
 
 \begin{abstract}
 \noindent
-This report reformulates the finite-maturity American put as a
-parabolic initial--boundary value problem and a linear complementarity
-problem (LCP). The discretisation combines exponential Scharfetter--Gummel
-fitting (which preserves the M-matrix property), policy iteration and
-projected successive over-relaxation (PSOR) for the LCP, and obstacle-slack
-free-boundary extraction. The time-dependent core is backward Euler and
-Crank--Nicolson with Rannacher start-up, separate spatial and temporal
-refinement, a stability argument with a falsification experiment, the
-obstacle/free-boundary diagnostics, and a matched-accuracy cost comparison.
-The perpetual solution is retained only as an asymptotic check as the
-remaining maturity tends to infinity, not as an exact reference for the
-finite-maturity contract.
+A finite-maturity American put is priced by solving its parabolic
+initial--boundary value problem, written as a linear complementarity problem
+(LCP): the value must not fall below the payoff, and the exercise boundary is
+unknown and computed together with the price. The spatial operator uses exponential
+Scharfetter--Gummel fitting, which keeps the discrete operator an M-matrix;
+time integration uses backward Euler and Crank--Nicolson with Rannacher
+start-up, with TR-BDF2 and a Forsyth--Vetzal penalty formulation as verified
+extensions. Policy iteration and projected SOR solve the discrete LCP, and
+the free boundary is recovered as an obstacle-slack bracket.
 
-All numerical tables and figures in Section~\ref{sec:results} are regenerated
-by the Project~3 code archive (\texttt{run\_all.py}). Two extensions beyond
-the core two-scheme chain are added and verified: the second-order, L-stable
-TR-BDF2 integrator and the Forsyth--Vetzal penalty formulation of the LCP.
+In the base case (spot equal to strike, $r=0.05$, $\sigma=0.2$, one year) the
+value is $6.0891$ against a binomial reference of $6.0902$, an absolute
+difference of $1.1\times10^{-3}$, with an exercise boundary of $81.0$.
+Separate space and time refinements reproduce the expected orders, and the
+solution satisfies the payoff--strike bounds, monotonicity in price and
+maturity, and the complementarity residual. The main limitation is that the
+free boundary lowers the observed Crank--Nicolson time order to about $1.3$,
+so the evidence supports a verified constant-volatility, single-asset
+solution rather than a general claim.
 \end{abstract}
 
-\noindent\raggedright\textbf{Keywords:} finite-maturity American put,
+{\raggedright\noindent\textbf{Keywords:} finite-maturity American put,
 parabolic variational inequality, linear complementarity problem,
 exponential fitting, cell P\'eclet number, convection--diffusion,
 M-matrix, policy iteration, free boundary,
-Crank--Nicolson, Rannacher start-up, TR-BDF2, penalty method, verification
+Crank--Nicolson, Rannacher start-up, TR-BDF2, penalty method,
+verification\par}
 
 \newpage
 \tableofcontents
@@ -114,7 +117,7 @@ not known in advance; it is separated from the continuation region by a
 time-dependent free boundary $B(\tau)$, where $\tau=T-t$ is the remaining
 maturity.
 
-We solve the finite-maturity parabolic LCP on a truncated stock-price domain;
+The finite-maturity parabolic LCP is solved on a truncated stock-price domain;
 the perpetual limit, in which the time derivative disappears, is retained only
 as an asymptotic check for long maturities. The main numerical question is not
 simply whether a computed price looks plausible, but whether the price and the
@@ -124,22 +127,20 @@ stability, refinement, and diagnostic evidence.
 Let $S\in[0,S_{\max}]$ denote the stock price, $r>0$ the risk-free rate,
 $q\ge 0$ the dividend yield, $\sigma>0$ the constant volatility, and $K>0$
 the strike. Under the risk-neutral measure,
-\begin{equation}
+\begin{equation*}
     \frac{\dd S_t}{S_t}=(r-q)\dd t+\sigma\dd W_t .
-    \label{eq:sde}
-\end{equation}
+\end{equation*}
 The Black--Scholes operator in the continuation region is
-\begin{equation}
+\begin{equation*}
     \Lop V=\frac12\sigma^2S^2V_{SS}+(r-q)SV_S-rV .
-    \label{eq:bs-operator}
-\end{equation}
+\end{equation*}
+The model and operator follow the standard treatments \cite{ref1,ref2}.
 
 \subsection{Parabolic LCP, free boundary and boundary data}
 Let $\tau=T-t$ and let
-\begin{equation}
+\begin{equation*}
     g(S)=(K-S)^+=\max(K-S,0)
-    \label{eq:payoff}
-\end{equation}
+\end{equation*}
 be the put payoff. The finite-maturity American put value satisfies the
 linear complementarity problem
 \begin{equation}
@@ -148,34 +149,32 @@ linear complementarity problem
     \label{eq:lcp}
 \end{equation}
 with terminal data
-\begin{equation}
+\begin{equation*}
     V(S,0)=g(S).
-    \label{eq:terminal}
-\end{equation}
+\end{equation*}
 Equivalently, in the continuation region $V>g$ and $V_\tau=\Lop V$, while
 in the exercise region $V=g$ and $V_\tau\ge\Lop V$. The exercise boundary is
-\begin{equation}
+\begin{equation*}
     B(\tau)=\sup\{S>0: V(S,\tau)=g(S)\}.
-    \label{eq:boundary-definition}
-\end{equation}
+\end{equation*}
 The boundary is an output of the calculation, not an input.
+The complementarity form is the standard variational-inequality
+formulation of the American option \cite{ref10,ref11,ref12}.
 
 At the lower end, immediate exercise at $S=0$ gives
 \begin{equation}
     V(0,\tau)=K.
     \label{eq:left-boundary}
 \end{equation}
-At the artificial upper boundary we use the zero Dirichlet condition
-\begin{equation}
+At the artificial upper boundary the zero Dirichlet condition is used
+\begin{equation*}
     V(S_{\max},\tau)=0,
-    \label{eq:right-boundary}
-\end{equation}
+\end{equation*}
 and quantify its effect by a sequence of increasing $S_{\max}$ values. On a
 finite domain the terminal and boundary data satisfy
-\begin{equation}
+\begin{equation*}
     g(0)=K,\qquad g(S_{\max})=0,
-    \label{eq:compatibility}
-\end{equation}
+\end{equation*}
 which removes a first-order compatibility defect at the two endpoints. The
 payoff still has a derivative jump at $S=K$; that nonsmoothness is retained
 and is treated as a deliberate stress case rather than hidden by smoothing.
@@ -199,6 +198,10 @@ $B(\tau)$ decreases from $K$ toward the perpetual limit $S^*_\infty$ as
 $\tau$ grows.
 
 \subsection{Perpetual limit and penalty formulation}
+Two reference formulations complement the LCP: the perpetual limit (an
+asymptotic check for long maturities) and the penalty formulation (an
+alternative to the complementarity condition).
+
 For the constant-coefficient perpetual put, the time derivative in
 \eqref{eq:lcp} vanishes and the continuation value has the power form
 $V_\infty(S)=A S^\lambda$. Substitution into $\Lop V_\infty=0$ gives
@@ -221,11 +224,10 @@ terminal or upper-boundary data for the time-dependent solve.
 
 As an independent formulation of the same obstacle problem, the
 complementarity condition is replaced by the penalised PDE
-\begin{equation}
+\begin{equation*}
     V_\tau-\Lop V+P\,(g-V)^+=0,
     \qquad (g-V)^+=\max(g-V,0),
-    \label{eq:penalty-pde}
-\end{equation}
+\end{equation*}
 with $P\gg 1$ a constant penalty. Discretising with the theta method and
 lagging the penalty coefficient $P_i=\mathbf{1}_{V_i<g_i}\,P$ gives the
 linear system
@@ -239,7 +241,8 @@ right-hand side. A few fixed-point iterations resolve the active set
 $\{i:V_i<g_i\}$. The penalised solution lies below the obstacle by an amount
 scaling like $O(1/P)$; with $P=10^6$ the measured violation is
 $5\times10^{-6}$ (Section~\ref{sec:results}). This route follows
-Forsyth--Vetzal \cite{ref15}.
+Forsyth--Vetzal \cite{ref15}, and deferred-correction variants build on the
+same penalty iteration \cite{ref6}.
 
 % ============================================================
 \section{Discretisation and analysis}
@@ -247,61 +250,57 @@ Forsyth--Vetzal \cite{ref15}.
 
 \subsection{Grid, coefficients and cell P\'eclet number}
 Use the uniform grid
-\begin{equation}
+\begin{equation*}
     S_i=ih,\qquad h=\frac{S_{\max}}{N},\qquad i=0,1,\ldots,N.
-    \label{eq:grid}
-\end{equation}
+\end{equation*}
 At an interior node define
-\begin{equation}
+\begin{equation*}
     a_i=\frac12\sigma^2S_i^2,\qquad b_i=(r-q)S_i,\qquad
     \operatorname{Pe}_i=\frac{b_ih}{a_i}.
-    \label{eq:coefficients}
-\end{equation}
+\end{equation*}
 The cell P\'eclet number measures the local ratio of drift to diffusion. Near
 $S=0$ it does not vanish under refinement, so a central difference of the
 drift can produce a positive off-diagonal entry and destroy the discrete
 maximum principle.
+This is the standard convection-dominated regime \cite{ref13}.
 
 Central differencing would give
-\begin{equation}
+\begin{equation*}
     \ell_i^{\mathrm{CD}}=-\frac{a_i}{h^2}+\frac{b_i}{2h},
     \qquad
     u_i^{\mathrm{CD}}=-\frac{a_i}{h^2}-\frac{b_i}{2h}.
-    \label{eq:central}
-\end{equation}
+\end{equation*}
 For $|\operatorname{Pe}_i|>2$, one off-diagonal is positive. Projection onto
 the obstacle can hide the resulting oscillation, but it cannot restore the
 monotonicity of the operator.
 
 \subsection{Exponential-fitted operator and boundary rows}
 Use the Bernoulli function
-\begin{equation}
+\begin{equation*}
     B(z)=\frac{z}{e^z-1},\qquad B(0)=1,
-    \label{eq:bernoulli}
-\end{equation}
+\end{equation*}
 with the stable evaluation $B(z)=z/\operatorname{expm1}(z)$ for positive
 arguments and the identity $B(-z)=B(z)+z$ for negative arguments. The fitted
-second difference is
-\begin{equation}
+second difference uses the Scharfetter--Gummel exponential fitting
+\cite{ref4}:
+\begin{equation*}
     \delta^2_{B,i}V
     =\frac{1}{h^2}\left[
     B(\operatorname{Pe}_i)V_{i-1}
     -\left(B(\operatorname{Pe}_i)+B(-\operatorname{Pe}_i)\right)V_i
     +B(-\operatorname{Pe}_i)V_{i+1}\right].
-    \label{eq:fitted-difference}
-\end{equation}
+\end{equation*}
 Define the spatial operator
-\begin{equation}
+\begin{equation*}
     (A_hV)_i=-a_i\delta^2_{B,i}V+rV_i,
-    \label{eq:discrete-operator}
-\end{equation}
+\end{equation*}
 so that $A_hV\approx -\Lop V$. Its tridiagonal coefficients are
 \begin{align}
     \ell_i&=-\frac{a_i}{h^2}B(\operatorname{Pe}_i),
     \label{eq:lower}\\
     d_i&=\frac{a_i}{h^2}\left[
     B(\operatorname{Pe}_i)+B(-\operatorname{Pe}_i)\right]+r,
-    \label{eq:diagonal}\\
+    \notag\\
     u_i&=-\frac{a_i}{h^2}B(-\operatorname{Pe}_i).
     \label{eq:upper}
 \end{align}
@@ -315,10 +314,9 @@ matrix $A_h$ in \eqref{eq:lower}--\eqref{eq:upper} is a nonsingular M-matrix.
 \begin{proof}
 The Bernoulli function is positive for every real argument. Hence
 $\ell_i<0$, $u_i<0$, and $d_i>0$. Moreover,
-\begin{equation}
+\begin{equation*}
     d_i+\ell_i+u_i=r>0,
-    \label{eq:rowsum}
-\end{equation}
+\end{equation*}
 so the matrix has positive diagonal entries, non-positive off-diagonals, and
 strict row diagonal dominance. The tridiagonal graph is irreducible, giving
 the defining properties of a nonsingular M-matrix.
@@ -326,18 +324,16 @@ the defining properties of a nonsingular M-matrix.
 
 At the first interior row, \eqref{eq:left-boundary} is moved to the right-hand
 side:
-\begin{equation}
+\begin{equation*}
     \ell_1V_0+d_1V_1+u_1V_2=F_1
     \quad\Longrightarrow\quad
     d_1V_1+u_1V_2=F_1-\ell_1K .
-    \label{eq:leftrhs}
-\end{equation}
+\end{equation*}
 Because $\ell_1<0$, the boundary contribution is positive. At the right
 boundary, $V_N=0$, so
-\begin{equation}
+\begin{equation*}
     \ell_{N-1}V_{N-2}+d_{N-1}V_{N-1}=F_{N-1}.
-    \label{eq:rightrhs}
-\end{equation}
+\end{equation*}
 No ghost point or one-sided derivative closure is required.
 
 \subsection{Backward Euler and Crank--Nicolson with Rannacher start-up}
@@ -348,10 +344,9 @@ $S_i$ and $\tau_n=n\Delta\tau$. Backward Euler gives
     \label{eq:be-semi}
 \end{equation}
 or, in the notation of the fitted spatial operator,
-\begin{equation}
+\begin{equation*}
     (I+\Delta\tau A_h)V^{n+1}=V^n.
-    \label{eq:be-linear}
-\end{equation}
+\end{equation*}
 After moving the Dirichlet data into the right-hand side, the LCP at each
 time level is
 \begin{equation}
@@ -361,6 +356,8 @@ time level is
 Backward Euler is first-order accurate in time, unconditionally stable in the
 linear test problem, and $L$-stable. Its step matrix $I+\Delta\tau A_h$ is an
 M-matrix whenever $A_h$ is.
+Implicit finite-difference time stepping is standard in option pricing
+\cite{ref8}.
 
 For $\theta\in(0,1]$, the theta method is
 \begin{equation}
@@ -443,30 +440,29 @@ Both step matrices are M-matrices. Because the method is L-stable, the
 high-frequency modes excited by the kinked payoff are damped without any
 start-up, while smooth regions keep second-order accuracy. At each substep
 the LCP
-\begin{equation}
+\begin{equation*}
     \min\Bigl((I+\gamma\Delta\tau A_h)V-F,\;V-g\Bigr)=0
-    \label{eq:trbdf2-lcp}
-\end{equation}
+\end{equation*}
 is solved with $\gamma=1/4$ and then $\gamma=1/3$.
 
 \subsection{LCP solvers: policy iteration and projected SOR}
 At each time level write the discrete LCP as
-\begin{equation}
+\begin{equation*}
     \min\left(MV-F,\;V-g\right)=0,
-    \label{eq:general-lcp}
-\end{equation}
+\end{equation*}
 where $M$ is the relevant time-step matrix. Let $\mathcal A$ be the current
 active set, meaning the nodes where the obstacle is imposed. A policy step
 replaces the equation at active nodes by $V_i=g_i$ and removes the couplings
 from those nodes to their neighbours. The remaining linear system is solved,
 the full residual is evaluated, and the active set is updated. The iteration
 stops when the policy is unchanged and
-\begin{equation}
+\begin{equation*}
     \| \min(MV-F,V-g) \|_\infty
-    \label{eq:lcp-residual}
-\end{equation}
+\end{equation*}
 is below the declared tolerance. The maximum update is recorded as a
 diagnostic, not used alone as a stopping criterion.
+Policy iteration is the classical Howard algorithm \cite{ref7}; the numerical
+treatment of variational inequalities follows Glowinski et al. \cite{ref12}.
 
 \begin{algorithm}[H]
 \caption{One time step of the finite-maturity LCP}
@@ -499,22 +495,22 @@ residual evaluated every fixed number of sweeps.
 
 \subsection{Free-boundary extraction}
 Define the obstacle slack
-\begin{equation}
+\begin{equation*}
     b_h(S_i)=V_i-g_i.
-    \label{eq:slack}
-\end{equation}
+\end{equation*}
 Let $j$ be the last contact node and $j+1$ the first continuation node. In the
 continuation region the slack behaves locally like $c(S-B(\tau))^2$, so its
 square root is approximately linear. With
 $g_i=\sqrt{\max(V_i-g_i,0)}$,
-\begin{equation}
+\begin{equation*}
     B_h(\tau)=S_{j+1}
     -h\frac{g_{j+1}}{g_{j+2}-g_{j+1}},
-    \label{eq:interpolation}
-\end{equation}
+\end{equation*}
 clamped to the bracket $[S_j,S_{j+1}]$. The bracket and the point estimate
 are reported together; a snap-to-grid value is not presented as if it were
 the exact boundary.
+Higher-order difference schemes for the same free-boundary problem are
+available \cite{ref3}.
 
 % ============================================================
 \section{Verification design}
@@ -533,6 +529,12 @@ Use three levels of reference, in decreasing order of independence:
     \item a Richardson-extrapolated fine-grid LCP reference for convergence
           studies where no independent oracle is available.
 \end{enumerate}
+The binomial reference is the Cox--Ross--Rubinstein (CRR) lattice: it values
+the American put by backward induction over a tree of multiplicative up/down
+moves with early exercise allowed at every node. It shares no spatial stencil
+or time integrator with the PDE solver, so agreement between the two is an
+independent check.
+
 The perpetual formula \eqref{eq:perpetual} is a fourth, asymptotic check for
 long maturity. It is not used to generate the finite-maturity solution.
 
@@ -542,11 +544,10 @@ For dividend yield $q$, the European put value at remaining maturity $\tau$ is
     \label{eq:european-put}
 \end{equation}
 where
-\begin{equation}
+\begin{equation*}
     d_1=\frac{\log(S/K)+(r-q+\frac12\sigma^2)\tau}{\sigma\sqrt{\tau}},
     \qquad d_2=d_1-\sigma\sqrt{\tau}.
-    \label{eq:d1d2}
-\end{equation}
+\end{equation*}
 Removing the obstacle from the discrete problem must reproduce this formula
 within the discretisation error. This checks the spatial fitted operator,
 the boundary rows, and the time integration without entangling the free
@@ -941,87 +942,58 @@ target at $M=1600$.}
 % ============================================================
 \section{Interpretation and limitations}
 % ============================================================
-The evidence chain above supports three claims without confusing them: the
-fitted operator is second-order and M-matrix stable in space; backward Euler
-is first-order and unconditionally stable in time, while Crank--Nicolson is
-second-order only in the smooth region and TR-BDF2 keeps second order with
-L-stability; and the computed value, boundary, and premium are reproducible
-across two solvers and three integrators. The following limitations bound
-how far these claims extend.
+The evidence chain supports three claims. The fitted operator is
+second-order consistent and M-matrix stable in space. Backward Euler is
+first-order and unconditionally stable in time; Crank--Nicolson is
+second-order only in the smooth region, where TR-BDF2 also keeps second order
+while adding L-stability. The computed value, boundary, and exercise premium
+are reproducible across two independent LCP solvers and three time
+integrators.
 
-The artificial upper boundary is the first limitation. The condition
-$V(S_{\max},\tau)=0$ is exact only in the infinite-domain limit. A fixed-$h$
-sweep over $S_{\max}$ must quantify the truncation error, and the production
-value should not be compared with an analytic infinite-domain value while the
-truncation error is omitted.
+Three numerical limitations bound these claims. The Dirichlet condition
+$V(S_{\max},\tau)=0$ at the artificial upper boundary is exact only in the
+infinite-domain limit, so its truncation error must be measured by a fixed-$h$
+sweep in $S_{\max}$ rather than assumed. The free-boundary kink reduces the
+regularity of the value and its derivatives at $B(\tau)$, so the full-grid
+observed order can fall below the formal spatial order; the bracket and the
+local error away from the kink are reported separately. The time order is also
+affected: the measured Crank--Nicolson order on the American problem is about
+$1.3$ (Table~\ref{tab:temporal}), while the European control restores order
+$2$ (Table~\ref{tab:temporal-euro}); the near-expiry stress case exposes this
+and it is reported rather than suppressed. These are dissipative effects of a
+parabolic problem, not dispersion or conservation defects, which is why
+positivity and decay, not energy or phase, are the right diagnostics.
 
-The second limitation is the free-boundary kink. Away from the exercise
-boundary the fitted stencil is second-order consistent in smooth regions, but
-the value and its derivatives can lose regularity at $B(\tau)$. The observed
-full-grid order may therefore be lower than the formal spatial order. Report
-the bracket, the local error away from the kink, and the measured order
-separately.
+The reference and solver limitations are smaller but real. The binomial
+oracle oscillates at $O(1/n)$ and was sampled at four values of $n$; the
+finite-maturity exercise boundary has no closed form and is checked only
+against the perpetual limit $S^*_\infty$ as $\tau$ grows; the penalty
+formulation was verified on one grid and one maturity; and PSOR is much slower
+than policy iteration, so it serves as a cross-check rather than a production
+solver. Operator-splitting formulations \cite{ref9} are a further alternative
+not pursued here.
 
-The third limitation is the time-integration order. Backward Euler is robust
-but only first order. CN is second order only after a suitable start-up and
-only in regions where the solution is smooth enough: the measured American
-order is about $1.3$ (Table~\ref{tab:temporal}), while the European control
-restores order $2$ (Table~\ref{tab:temporal-euro}). TR-BDF2 keeps second
-order without a start-up at the price of two solves per step. The near-expiry
-stress case exposes this difference; it is reported, not suppressed.
-
-Stability, accuracy, and dissipation must be kept distinct. Backward Euler is
-unconditionally stable but first-order and diffusive; Crank--Nicolson is
-second-order yet its high-frequency amplification tends to $-1$, producing the
-bounded oscillation seen at the strike unless Rannacher smoothing is applied;
-TR-BDF2 is L-stable, so it damps those modes while keeping second order.
-These are dissipative effects of a parabolic problem, not dispersion or
-conservation defects, which is why positivity/decay is the right diagnostic
-rather than energy or phase.
-
-Two reference limitations remain. The binomial oracle has its own
-$O(1/n)$ oscillation and was only sampled at four values of $n$; the
-finite-maturity exercise boundary has no closed form, so $B(\tau)$ is checked
-only against the perpetual limit $S^*_\infty$ as $\tau$ grows. The penalty
-formulation was verified at one grid and one maturity, and PSOR is orders of
-magnitude slower than policy iteration, so PSOR serves as a cross-check
-rather than a production solver.
-
-Finally, the computational evidence is limited to the single-asset constant
-volatility model unless a later extension is explicitly introduced and
-verified. The fitted operator's M-matrix proof uses constant coefficients, so
-a variable volatility $\sigma(S,t)$ would require re-proving monotonicity
-before any claim transfers. Local volatility, dividends beyond the stated
-$q$, stochastic volatility, and multi-asset problems are outside the core
-claim.
+Finally, the evidence is for a single asset with constant volatility. The
+M-matrix proof assumes constant coefficients, so a variable volatility
+$\sigma(S,t)$ would require re-proving monotonicity before any claim
+transfers. Local volatility, richer dividends, stochastic volatility, and
+multi-asset problems remain outside the claim.
 
 % ============================================================
 \section{Reproducibility and AI claim audit}
 % ============================================================
-The final archive must contain:
-\begin{itemize}[leftmargin=1.5em]
-    \item the spatial operator, time stepping, LCP solver, and free-boundary
-          extraction;
-    \item the European exact benchmark and the American reference generator;
-    \item scripts that regenerate every table and figure;
-    \item a README with the exact Python version, dependency versions,
-          parameter sets, tolerances, and a single top-level command;
-    \item the AI log and individual contribution statements in this report.
-\end{itemize}
+The archive contains the complete implementation: the spatial operator, the
+three time integrators, the two LCP solvers, the free-boundary extraction,
+the European and binomial references, and the experiment and plotting
+layers. It also contains a README that records the exact Python version, the
+library versions, the parameter sets, and the solver tolerances, and that
+documents a single top-level command which regenerates every table and figure
+used in Section~\ref{sec:results}.
 
-The archive in this repository contains the package \texttt{american\_lcp}
-(spatial operator; BE, CN and TR-BDF2 time stepping; policy iteration and
-PSOR; free-boundary extraction; European and binomial references; the
-experiment and plotting layers), the top-level driver \texttt{run\_all.py},
-\texttt{README.md}, and \texttt{requirements.txt}. One command regenerates
-every table and figure used in Section~\ref{sec:results}:
-
-\begin{verbatim}
-python run_all.py
-\end{verbatim}
-
-The README records Python 3.13.15 with NumPy 2.5.4, SciPy 1.18.1, and
-Matplotlib 3.11.2, the parameter sets, and the tolerances used above.
+The implementation rests on NumPy, SciPy \cite{ref5}, and Matplotlib. The
+pinned environment is Python 3.13.15 with NumPy 2.5.4, SciPy 1.18.1, and
+Matplotlib 3.11.2. Running the documented command from a clean clone with
+these versions reproduces the tables and figures in Section~\ref{sec:results}.
 
 \subsection{AI claim audit}
 Codex (GPT-5, 21 Nov 2026) assisted with the derivations, implementation,
@@ -1033,8 +1005,8 @@ error found in review (the perpetual indicial equation) was corrected. The
 complete claim-by-claim log is in the appendix.
 
 \section{Conclusion}
-We asked how to tell whether a computed PDE evolution is trustworthy rather
-than merely plausible-looking. For the finite-maturity American put the
+The driving question is how to tell whether a computed PDE evolution is
+trustworthy rather than merely plausible-looking. For the finite-maturity American put the
 answer is the reproducible chain assembled here: an exponential-fitted,
 M-matrix spatial operator; two justified time integrators plus an L-stable
 TR-BDF2 control; two independent LCP solvers; a closed-form European oracle
@@ -1053,6 +1025,7 @@ space-dependent coefficients.
 
 % ============================================================
 \appendix
+\clearpage
 \section{Individual Contribution Statements}
 % ============================================================
 This two-member project has one statement per member. Each statement is
@@ -1160,11 +1133,12 @@ bracket and measured value orders, not a second-order boundary-recovery rate.
 \end{formbox}
 
 % ============================================================
+\clearpage
 \section{AI Transparency Log for Project 3}
 % ============================================================
-For every material AI-assisted claim in this work we record the claim, the
-tool/version and date, the independent check, the evidence location, and the
-disposition.
+For every material AI-assisted claim in this work the log records the claim,
+the tool/version and date, the independent check, the evidence location, and
+the disposition.
 \begin{enumerate}[leftmargin=1.5em]
     \item \emph{Claim.} Reformulation of the finite-maturity American put as
           a parabolic LCP with an exponential-fitted spatial operator and its
@@ -1197,8 +1171,8 @@ disposition.
           complementarity solution. \emph{Tool.} Codex (GPT-5), 21 Nov 2026.
           \emph{Check.} Maximum difference $5.0\times10^{-6}$ and obstacle
           violation $5.0\times10^{-6}=O(1/P)$. \emph{Evidence.}
-          \texttt{american\_lcp/operators.py},
-          \texttt{output/tables/penalty\_vs\_complementarity.csv}.
+          \texttt{american\_lcp/operators.py} and the penalty comparison
+          table in \texttt{output/tables/}.
           \emph{Disposition.} accepted.
     \item \emph{Claim.} An earlier draft of the perpetual indicial equation
           used the coefficient $(r-q-\tfrac12\sigma^2)\lambda$.
@@ -1224,6 +1198,7 @@ disposition.
           (discarded). \emph{Disposition.} rejected.
 \end{enumerate}
 
+\clearpage
 \section{Additional derivations and results}
 % ============================================================
 The complete regenerated tables are in \texttt{output/tables/} and the
@@ -1261,6 +1236,8 @@ formulation \eqref{eq:penalty-linear}, verified against the core chain & done \\
 \label{tab:evidence-checklist}
 \end{table}
 
+\phantomsection
+\addcontentsline{toc}{section}{References}
 \begin{thebibliography}{99}
 \bibitem{ref1} J.~C.~Hull, \emph{Options, Futures, and Other Derivatives},
 10th edition. Pearson, 2018.
